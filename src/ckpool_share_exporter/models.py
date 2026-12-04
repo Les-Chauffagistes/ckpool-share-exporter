@@ -265,3 +265,16 @@ class MonthlyBest:
 
 ShareWeights = dict[ShareKey, SharelogAggregate]
 MonthlyBestDiff = dict[BestDiffKey, MonthlyBest]
+
+
+@dataclass(frozen = True, slots = True)
+class ServerBest:
+    """Nouveau record du mois a l'echelle du serveur, toutes adresses confondues.
+
+    previous_best vaut None pour le premier share accepte du mois.
+    """
+    month: date
+    user: str
+    workername: str
+    best_diff: float
+    previous_best: float | None

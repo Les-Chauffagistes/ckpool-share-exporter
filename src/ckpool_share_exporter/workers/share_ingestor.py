@@ -12,6 +12,7 @@ from ckpool_share_exporter.dao.ShareWeight import ShareWeightDAO, LeaseLost
 from ckpool_share_exporter.models import File, ShareWeights, SharelogAggregate, SharelogLine, MonthlyBest, MonthlyBestDiff
 from ckpool_share_exporter.settings import settings
 from ckpool_share_exporter.utils import read_lines
+from ckpool_share_exporter.workers import server_best_broadcaster
 
 # Au-dela, le fichier n'est pas un sharelog exploitable : on le met de cote
 # plutot que d'inserer des agregats partiels.
@@ -178,7 +179,7 @@ async def ingest_sharelogs(pg: asyncpg.Pool):
             log.warning(f"{rejected}/{read} unparsable lines in {path}")
 
         try:
-            await weights.commit_sharelog(
+            server_best = await weights.commit_sharelog(
                 aggregates, path, pool_instance, mtime, stat.st_size, best_diffs)
         except LeaseLost:
             # Pas une erreur: le verrou a change de main pendant la lecture et
@@ -197,5 +198,8 @@ async def ingest_sharelogs(pg: asyncpg.Pool):
             # entier est interrompu par l'exception.
             await settle_failure(files, sharelog, path, pool_instance)
             raise
+
+        if server_best is not None:
+            server_best_broadcaster.offer(server_best)
 
         log.debug(f"{len(aggregates)} share_weights rows from {path} ({read} shares)")

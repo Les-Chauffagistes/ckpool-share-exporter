@@ -11,6 +11,7 @@ from ckpool_share_exporter.workers.share_ingestor import ingest_sharelogs
 from ckpool_share_exporter.workers.processing_reaper import release_processing_sharelogs
 from ckpool_share_exporter.workers.pool_stat_exporter import export_pool_stat
 from ckpool_share_exporter.workers.share_shipper import ship_shares
+from ckpool_share_exporter.workers.server_best_broadcaster import broadcast_server_best
 from ckpool_share_exporter.settings import settings
 from ckpool_share_exporter.dao import ShareWeightDAO
 from ckpool_share_exporter.dao.PoolStat import PoolStatDAO
@@ -56,6 +57,7 @@ async def main():
                     tg.create_task(run_forever(export_pool_stat, pool, interval = 10)),
                     tg.create_task(run_forever(export_user_stat, pool, interval = 30)),
                     tg.create_task(run_forever(ship_shares, pool, interval = 0.2)),
+                    tg.create_task(run_forever(broadcast_server_best, pool, interval = 60)),
                 ]
                 # SIGTERM est celui que Docker envoie. Laisser le TaskGroup se
                 # fermer normalement libere aussi l'app aiohttp et le pool.
