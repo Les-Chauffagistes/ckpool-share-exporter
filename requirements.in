@@ -1,4 +1,4 @@
-chauff-cmn>=0.4.10
+chauff-cmn>=0.4.31
 aiofiles
 asyncpg
 pydantic

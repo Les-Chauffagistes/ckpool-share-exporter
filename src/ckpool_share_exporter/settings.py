@@ -8,6 +8,8 @@ class Settings(BaseSettings):
     db_user: str
     base_log_dir: str
     pool_instance_name: str
+    bitbot_api_url: str
+    bitbot_api_key: str
 
     # Fenetre de calcul de la repartition, alignee sur l'ancien script.
     distribution_window_days: int = 14
@@ -35,7 +37,7 @@ class Settings(BaseSettings):
     # effective de la ligne dans le sharelog.
     share_shipper_margin_seconds: float = 2.0
 
-    model_config = {"env_file": ".env", "extra": "allow"}
+    model_config = {"env_file": ".env", "extra": "allow", "secrets_dir": "/run/secrets"}
 
     @model_validator(mode = "after")
     def _windows_are_consistent(self):

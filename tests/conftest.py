@@ -27,11 +27,14 @@ os.environ["DB_NAME"] = "ckpool"
 os.environ["DB_HOST"] = "127.0.0.1"
 os.environ["BASE_LOG_DIR"] = str(_ROOT / "tests" / "_unused_base_log_dir")
 os.environ["POOL_INSTANCE_NAME"] = "test"
+# Jamais joignable: les tests qui envoient remplacent l'URL par un faux bitbot.
+os.environ["BITBOT_API_URL"] = "http://127.0.0.1:9/best-diff"
+os.environ["BITBOT_API_KEY"] = "test-key"
 os.environ.pop("DISTRIBUTION_WINDOW_DAYS", None)
 os.environ.pop("MONITOR_WINDOW_DAYS", None)
 
 # Import apres la pose des variables: settings instancie `Settings()` a l'import.
-from ckpool_share_exporter.workers import file_explorer  # noqa: E402
+from ckpool_share_exporter.workers import file_explorer, server_best_broadcaster  # noqa: E402
 
 
 @pytest.fixture(autouse = True)
@@ -39,3 +42,11 @@ def forget_known_paths():
     file_explorer._known.clear()
     yield
     file_explorer._known.clear()
+
+
+@pytest.fixture(autouse = True)
+def forget_server_best():
+    """L'etat du broadcaster est au niveau du module, comme _known."""
+    server_best_broadcaster._latest, server_best_broadcaster._unsent = None, False
+    yield
+    server_best_broadcaster._latest, server_best_broadcaster._unsent = None, False
