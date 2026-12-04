@@ -1,4 +1,35 @@
-.git
+# Base commune à tous les services Python : garder ce bloc identique d'un dépôt à l'autre.
+# Les Dockerfiles copient une liste explicite de fichiers ; ce fichier sert surtout à
+# alléger le contexte de build et à ne jamais y envoyer de secrets locaux.
+
+# Secrets locaux
 .env
-docker-compose
-/venv
+.env.*
+!.env.example
+
+# VCS, CI, IDE, outils
+.git
+.github
+.idea
+.vscode
+.claude
+.sonarlint
+
+# Environnements et caches Python
+venv
+.venv
+**/__pycache__
+*.py[cod]
+.pytest_cache
+.coverage
+coverage.xml
+htmlcov
+
+# Dev / tests / qualité
+tests
+sonar-project.properties
+sonar.sh
+docker-compose*.y*ml
+compose*.y*ml
+Dockerfile
+.dockerignore
