@@ -3,8 +3,8 @@ from pathlib import Path
 
 import asyncpg
 
-from ckpool_share_exporter.dao.MonthlyBest import UPSERT_MONTHLY_BESTS, monthly_best_records
-from ckpool_share_exporter.models import MonthlyBestDiff, ShareWeights
+from ckpool_share_exporter.dao.MonthlyBest import upsert_monthly_bests
+from ckpool_share_exporter.models import MonthlyBestDiff, ServerBest, ShareWeights
 from ckpool_share_exporter.settings import settings
 
 
@@ -49,8 +49,12 @@ class ShareWeightDAO:
     async def commit_sharelog(
             self, aggregates: ShareWeights, path: str | Path, pool_instance: str,
             mtime: datetime, size: int, best_diffs: MonthlyBestDiff | None = None,
-    ) -> None:
+    ) -> ServerBest | None:
         """Ecrit les agregats, les best diffs et solde le fichier dans la meme transaction.
+
+        Renvoie le record du mois courant s'il a ete battu a l'echelle du
+        serveur (toutes adresses). A n'annoncer qu'une fois revenu d'ici: sur LeaseLost, la
+        transaction est annulee et il n'y a rien a annoncer.
 
         Les best diffs sont fusionnes par GREATEST: s'ils etaient ecrits apres le
         solde, un echec les perdrait pour de bon, le fichier n'etant plus relu.
@@ -74,11 +78,12 @@ class ShareWeightDAO:
              aggregate.diff_sum, aggregate.shares_ok, aggregate.shares_ko)
             for (workinfoid, workername), aggregate in aggregates.items()
         ]
+        server_best: ServerBest | None = None
         async with self.pg.acquire() as connection, connection.transaction():
             if records:
                 await connection.executemany(_UPSERT_SHARE_WEIGHTS, records)
             if best_diffs:
-                await connection.executemany(UPSERT_MONTHLY_BESTS, monthly_best_records(best_diffs))
+                server_best = await upsert_monthly_bests(connection, best_diffs)
             settled = await connection.execute(
                 """UPDATE file
                    SET status         = 'DONE',
@@ -92,6 +97,7 @@ class ShareWeightDAO:
             )
             if settled == "UPDATE 0":
                 raise LeaseLost(str(path))
+        return server_best
 
     async def distribution(
             self, username: str, pool_instance: str, window_days: int | None = None
