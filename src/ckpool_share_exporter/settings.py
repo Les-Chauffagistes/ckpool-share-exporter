@@ -26,6 +26,10 @@ class Settings(BaseSettings):
     # sans erreur.
     monitor_window_days: int = 16
 
+    # Diagnostic: tracemalloc + log des plus fortes croissances (workers.memory_profiler).
+    # Ralentit le processus: staging uniquement.
+    memory_profile: bool = False
+
     # Au-dela, release_processing_sharelogs remet en PENDING un fichier reste en PROCESSING.
     processing_timeout_seconds: int = 300
 
