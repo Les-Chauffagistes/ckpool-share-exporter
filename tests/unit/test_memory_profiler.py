@@ -3,7 +3,7 @@
 import tracemalloc
 
 from ckpool_share_exporter.settings import Settings
-from ckpool_share_exporter.workers.memory_profiler import top_growth
+from ckpool_share_exporter.workers.memory_profiler import read_status, top_growth
 
 
 def test_profiling_is_disabled_by_default(monkeypatch):
@@ -24,3 +24,15 @@ def test_top_growth_reports_only_what_grew():
 
     assert lines and "KiB" in lines[0] and lines[0].startswith("+")
     assert len(kept) == 500
+
+
+def test_read_status_extracts_rss_and_threads(tmp_path):
+    status = tmp_path / "status"
+    status.write_text("Name:\tpython\nVmRSS:\t  2048 kB\nRssAnon:\t 1024 kB\nRssFile:\t 1024 kB\nThreads:\t7\n")
+
+    assert read_status(str(status)) == {"VmRSS": 2048, "RssAnon": 1024, "RssFile": 1024, "Threads": 7}
+
+
+def test_native_logging_is_disabled_by_default(monkeypatch):
+    monkeypatch.delenv("MEMORY_NATIVE_LOG", raising = False)
+    assert Settings().memory_native_log is False

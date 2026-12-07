@@ -29,6 +29,8 @@ class Settings(BaseSettings):
     # Diagnostic: tracemalloc + log des plus fortes croissances (workers.memory_profiler).
     # Ralentit le processus: staging uniquement.
     memory_profile: bool = False
+    # Diagnostic leger (RSS, mallinfo2, objets Python) sans tracemalloc.
+    memory_native_log: bool = False
 
     # Au-dela, release_processing_sharelogs remet en PENDING un fichier reste en PROCESSING.
     processing_timeout_seconds: int = 300

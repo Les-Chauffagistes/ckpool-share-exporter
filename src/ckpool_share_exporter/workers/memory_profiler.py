@@ -49,3 +49,63 @@ async def log_memory_growth(_pg=None) -> None:
     log.info(f"memory-profile: traced={current / 2**20:.1f}MiB peak={peak / 2**20:.1f}MiB")
     for rank, line in enumerate(lines, 1):
         log.info(f"memory-profile: #{rank} {line}")
+
+
+# --- Diagnostic natif (MEMORY_NATIVE_LOG=true), sans tracemalloc ---------------
+#
+# tracemalloc ne voit que les allocations du tas Python. Quand le RSS grimpe sans
+# lui, la question est : la memoire est-elle UTILISEE par du code natif (fuite
+# d'une extension C/Rust), ou LIBRE mais retenue par malloc (fragmentation) ?
+# mallinfo2 repond : uordblks = octets en usage, fordblks = octets libres retenus.
+# Si fordblks suit le RSS, malloc_trim(0) rend la memoire ; si c'est uordblks, non.
+
+import ctypes
+import gc
+import os
+
+
+class _MallInfo2(ctypes.Structure):
+    _fields_ = [(name, ctypes.c_size_t) for name in (
+        "arena", "ordblks", "smblks", "hblks", "hblkhd", "usmblks", "fsmblks",
+        "uordblks", "fordblks", "keepcost")]
+
+
+def _libc():
+    try:
+        return ctypes.CDLL("libc.so.6")
+    except OSError:
+        return None
+
+
+def read_status(path: str = "/proc/self/status") -> dict[str, int]:
+    """VmRSS, RssAnon, RssFile, Threads (kB, sauf Threads)."""
+    wanted = ("VmRSS", "RssAnon", "RssFile", "Threads")
+    values: dict[str, int] = {}
+    with open(path) as status:
+        for row in status:
+            key, _, rest = row.partition(":")
+            if key in wanted:
+                values[key] = int(rest.split()[0])
+    return values
+
+
+async def log_native_memory(_pg=None) -> None:
+    status = read_status()
+    parts = [f"{key}={value / 1024:.0f}MiB" if key != "Threads" else f"Threads={value}"
+             for key, value in status.items()]
+    libc = _libc()
+    if libc is not None and hasattr(libc, "mallinfo2"):
+        libc.mallinfo2.restype = _MallInfo2
+        info = libc.mallinfo2()
+        parts += [
+            f"malloc_in_use={info.uordblks / 2**20:.0f}MiB",
+            f"malloc_free_retained={info.fordblks / 2**20:.0f}MiB",
+            f"malloc_arena={info.arena / 2**20:.0f}MiB",
+            f"malloc_mmap={info.hblkhd / 2**20:.0f}MiB",
+        ]
+    parts += [f"py_objects={len(gc.get_objects())}", f"fds={len(os.listdir('/proc/self/fd'))}"]
+    log.info("memory-native: " + " ".join(parts))
+    # Experience : rend a l'OS la memoire libre retenue par malloc.
+    if os.environ.get("MALLOC_TRIM_EXPERIMENT") == "true" and libc is not None:
+        released = libc.malloc_trim(0)
+        log.info(f"memory-native: malloc_trim(0) -> {released}")
