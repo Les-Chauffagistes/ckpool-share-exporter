@@ -137,13 +137,18 @@ async def test_file_explorer_registers_a_new_file_appearing_later(pg, log_dir, p
     assert len(await registered(pg, pool_instance)) == 2
 
 
+def known_paths() -> set[str]:
+    return {f"{directory}/{name}" for directory, block in file_explorer._known.items() for name in block.names}
+
+
 async def test_file_explorer_keeps_its_cache_as_plain_strings(pg, log_dir):
     """Un Path par fichier suivi coutait des dizaines de Mo sur une pool en service."""
     path = write_sharelog(log_dir / "0000000f" / "0.sharelog", [line()])
 
     await register_new_sharelogs(pg)
 
-    assert file_explorer._known == {str(path)}
+    assert known_paths() == {str(path)}
+    assert all(isinstance(known, str) for known in known_paths())
 
 
 async def test_file_explorer_registers_new_files_in_path_order(pg, log_dir, pool_instance):
@@ -170,8 +175,97 @@ async def test_file_explorer_keeps_its_cache_when_registration_fails(
         patch.setattr(file_explorer.FileDAO, "register", boom)
         with pytest.raises(ConnectionError):
             await register_new_sharelogs(pg)
-    assert file_explorer._known == set()
+    assert file_explorer._known == {}
 
     await register_new_sharelogs(pg)
 
     assert await registered(pg, pool_instance) == {str(path)}
+
+
+# --- saut des blocs figes ----------------------------------------------------
+
+def settle(directory):
+    """Vieillit le mtime du repertoire : au-dela de la marge, son mtime est fiable."""
+    set_mtime(directory, time.time() - 60)
+
+
+class ListdirSpy:
+    def __init__(self, monkeypatch):
+        self.calls: list[str] = []
+        original = file_explorer.os.listdir
+
+        async def spy(path):
+            self.calls.append(str(path))
+            return await original(path)
+
+        monkeypatch.setattr(file_explorer.os, "listdir", spy)
+
+
+async def test_file_explorer_does_not_relist_a_settled_unchanged_block(
+        pg, log_dir, pool_instance, monkeypatch):
+    block = log_dir / "0000000f"
+    write_sharelog(block / "0.sharelog", [line()])
+    settle(block)
+    await register_new_sharelogs(pg)
+
+    spy = ListdirSpy(monkeypatch)
+    await register_new_sharelogs(pg)
+
+    assert str(block) not in spy.calls
+    assert len(await registered(pg, pool_instance)) == 1
+
+
+async def test_file_explorer_relists_a_block_whose_mtime_is_too_recent_to_trust(
+        pg, log_dir, pool_instance, monkeypatch):
+    """Une creation juste apres le listage peut laisser le mtime inchange (horloge grossiere)."""
+    block = log_dir / "0000000f"
+    write_sharelog(block / "0.sharelog", [line()])  # mtime = maintenant : pas fiable
+    await register_new_sharelogs(pg)
+
+    spy = ListdirSpy(monkeypatch)
+    write_sharelog(block / "1.sharelog", [line()])
+    await register_new_sharelogs(pg)
+
+    assert str(block) in spy.calls
+    assert len(await registered(pg, pool_instance)) == 2
+
+
+async def test_file_explorer_registers_a_file_added_to_a_settled_block(pg, log_dir, pool_instance):
+    block = log_dir / "0000000f"
+    write_sharelog(block / "0.sharelog", [line()])
+    settle(block)
+    await register_new_sharelogs(pg)
+
+    write_sharelog(block / "1.sharelog", [line()])  # remet le mtime du repertoire a maintenant
+    await register_new_sharelogs(pg)
+
+    assert await registered(pg, pool_instance) == {
+        str(block / "0.sharelog"), str(block / "1.sharelog")}
+
+
+async def test_file_explorer_drops_blocks_that_leave_the_window_from_its_cache(pg, log_dir):
+    old = log_dir / "0000000e"
+    write_sharelog(old / "0.sharelog", [line()])
+    write_sharelog(log_dir / "0000000f" / "0.sharelog", [line()])
+    await register_new_sharelogs(pg)
+    assert str(old) in file_explorer._known
+
+    set_mtime(old, OLD)
+    await register_new_sharelogs(pg)
+
+    assert str(old) not in file_explorer._known
+
+
+async def test_file_explorer_survives_a_block_vanishing_between_listing_and_stat(
+        pg, log_dir, pool_instance, monkeypatch):
+    write_sharelog(log_dir / "0000000f" / "0.sharelog", [line()])
+    original = file_explorer.os.listdir
+
+    async def with_ghost(path):
+        names = await original(path)
+        return [*names, "0000000e"] if str(path) == str(log_dir) else names  # n'existe pas
+
+    monkeypatch.setattr(file_explorer.os, "listdir", with_ghost)
+    await register_new_sharelogs(pg)
+
+    assert await registered(pg, pool_instance) == {str(log_dir / "0000000f" / "0.sharelog")}
