@@ -56,9 +56,9 @@ async def send_server_best(record: ServerBest) -> None:
     jamais retente. Le timeout borne un bitbot qui ne repond pas, qui sinon
     bloquerait le worker 5 minutes (defaut aiohttp).
     """
-    async with ClientSession(timeout = _TIMEOUT) as session:
+    async with ClientSession(settings.bitbot_api_url, timeout = _TIMEOUT) as session:
         async with session.post(
-                settings.bitbot_api_url,
+                "/best-diff",
                 # aiohttp ne serialise pas un modele pydantic: mode json pour la date.
                 json = server_best_event(record).model_dump(mode = "json"),
                 headers = {"X-API-Key": settings.bitbot_api_key},
