@@ -28,7 +28,7 @@ os.environ["DB_HOST"] = "127.0.0.1"
 os.environ["BASE_LOG_DIR"] = str(_ROOT / "tests" / "_unused_base_log_dir")
 os.environ["POOL_INSTANCE_NAME"] = "test"
 # Jamais joignable: les tests qui envoient remplacent l'URL par un faux bitbot.
-os.environ["BITBOT_API_URL"] = "http://127.0.0.1:9/best-diff"
+os.environ["BITBOT_API_URL"] = "http://127.0.0.1:9"
 os.environ["BITBOT_API_KEY"] = "test-key"
 os.environ.pop("DISTRIBUTION_WINDOW_DAYS", None)
 os.environ.pop("MONITOR_WINDOW_DAYS", None)

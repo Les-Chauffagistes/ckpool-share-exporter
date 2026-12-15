@@ -15,6 +15,7 @@ from ckpool_share_exporter.models import ServerBest
 from ckpool_share_exporter.settings import settings
 
 _TIMEOUT = ClientTimeout(total = 10)
+_BEST_DIFF_PATH = "best-diff"
 
 _latest: ServerBest | None = None
 _unsent = False
@@ -50,15 +51,17 @@ def server_best_event(record: ServerBest) -> BestShareEvent:
 async def send_server_best(record: ServerBest) -> None:
     """POST du record vers bitbot.
 
-    bitbot_api_url est l'URL complete de l'endpoint, pas une base: ClientSession
-    refuse une base_url avec un chemin. raise_for_status: une reponse en erreur
+    bitbot_api_url est une base (avec ou sans '/' final, chemin eventuel
+    accepte): _BEST_DIFF_PATH lui est ajoute a la main, car ClientSession
+    exige un base_url termine par '/' et un chemin absolu ecraserait celui de
+    la base. raise_for_status: une reponse en erreur
     doit remonter a run_forever, sinon le record serait tenu pour diffuse et
     jamais retente. Le timeout borne un bitbot qui ne repond pas, qui sinon
     bloquerait le worker 5 minutes (defaut aiohttp).
     """
-    async with ClientSession(settings.bitbot_api_url, timeout = _TIMEOUT) as session:
+    async with ClientSession(timeout = _TIMEOUT) as session:
         async with session.post(
-                "/best-diff",
+                f"{settings.bitbot_api_url.rstrip('/')}/{_BEST_DIFF_PATH}",
                 # aiohttp ne serialise pas un modele pydantic: mode json pour la date.
                 json = server_best_event(record).model_dump(mode = "json"),
                 headers = {"X-API-Key": settings.bitbot_api_key},
