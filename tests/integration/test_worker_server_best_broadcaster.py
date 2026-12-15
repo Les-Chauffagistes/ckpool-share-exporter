@@ -44,7 +44,7 @@ async def bitbot(monkeypatch):
     app = web.Application()
     app.router.add_post("/best-diff", fake.best_diff)
     async with TestServer(app) as server:
-        monkeypatch.setattr(settings, "bitbot_api_url", str(server.make_url("/best-diff")))
+        monkeypatch.setattr(settings, "bitbot_api_url", str(server.make_url("/")))
         monkeypatch.setattr(settings, "bitbot_api_key", "secret")
         yield fake
 
